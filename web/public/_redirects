@@ -1,0 +1,2 @@
+# Pages only. /api, /uploads, /ws and /stripe/webhook must go to the API, not here.
+/*    /index.html   200

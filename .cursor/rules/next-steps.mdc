@@ -1,0 +1,33 @@
+---
+description: Production is Cloudflare + Supabase; Azure Blob only when the whole stack moves to Azure
+alwaysApply: true
+---
+
+# Next steps (not for the current local build)
+
+Production is Cloudflare + Supabase. Azure comes later, when the whole stack moves there. Do not block this production on Azure, and do not move photos to Azure Blob Storage before that move.
+
+The owner is setting up Google / Apple separately. Do not block local features on that.
+
+Stripe Connect platform profile is done: the owner accepted responsibility for refunds and disputes. Do not remind them of that step.
+
+Rental email is sent through Google Workspace as `admin@kypsea.com` (`SMTP_*` in `server/.env`). Do not remind them to fill SMTP.
+
+When the owner asks to restart the apps (relancer), restart without Apple nags. Apple Developer is active. Web Sign in with Apple is coded; it needs `APPLE_SERVICES_ID` plus a Services ID with HTTPS domains/return URLs (localhost alone is not enough — use the production domain or an HTTPS tunnel).
+
+**At release / first iOS build / App Store**, remind the owner of this Apple Pay native setup (do not nag before then):
+1. Create Merchant ID `merchant.app.kypsea` in Apple Developer (Identifiers → Merchant IDs).
+2. Stripe Dashboard → Settings → Apple Pay → Add new application → CSR from Stripe → certificate on Apple → upload cert back to Stripe.
+3. Build a real iOS binary (EAS / `expo run:ios`), not Expo Go — Apple Pay does not work in Expo Go.
+4. Set `APP_WEB_URL` to the public HTTPS site so web Apple Pay / Google Pay domains register on connected accounts.
+5. Register the production domain for payment methods (Apple Pay on the web Payment Element).
+
+Deferred, in this order:
+
+1. **Cloudflare + Supabase**. Point `DATABASE_URL` at the Supabase session pooler (port 5432, not 6543) and run `npm run db:migrate` from `server/`. Do not run `db:setup` or `db:seed` against Supabase. One public host (for example `https://kypsea.com`): the web app calls `/api`, a release build of the mobile app uses `EXPO_PUBLIC_API_URL=https://kypsea.com/api`, and the API accepts that prefix. Cloudflare sends `/api`, `/uploads`, `/ws` and `/stripe/webhook` to the single Node process. Photos stay on that process's disk (`UPLOAD_DIR`, Docker volume `/data/uploads`). In production set `NODE_ENV=production`, `TRUST_PROXY=1`, `APP_WEB_URL` and `PUBLIC_API_URL` to the https site origin (no `/api` on `PUBLIC_API_URL`). The API refuses to start in production without those.
+2. **Auth**: Sign in with Apple is on web and iOS mobile (uses App ID `app.kypsea.mobile` as JWT audience). Android has Google only for now.
+3. **CI/CD**: Jenkins pipelines for the API (Docker, versioned DB migrations) and Android Play uploads. `npm run db:migrate` applies `schema.sql` once, then any new file in `server/db/migrations/`. Add a numbered file there for the next schema change. Do not replay `schema.sql` by hand once Supabase has real accounts.
+4. **Payments**: Stripe Connect, 10% commission paid by the renter, already included in the price shown on the map, itemized as service fees at checkout. Native Apple Pay / Google Pay at release (see checklist above).
+5. **Pro plan**: cap how many spots a free account can list at once; unlimited with a subscription. iOS price can be higher to cover Apple's cut.
+
+When the whole stack moves to Azure, move listing photos off `server/uploads/` to Azure Blob Storage (container `spots`, private, managed identity). The same `filename` column becomes the blob key. Resize on upload. Optional CDN later.
